@@ -41,6 +41,18 @@
         pointer-events: none;
         background: radial-gradient(ellipse 92% 78% at 50% 44%, transparent 56%, rgba(0, 0, 0, 0.52) 100%);
       }
+      /* Replay dip: the scene fades to night, resets, and fades back
+         in under the returning comet, so 重看 never hard-cuts. */
+      .veil {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        background: #01040a;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.75s ease;
+      }
+      .veil.on { opacity: 1; transition-duration: 0.45s; }
       header {
         position: fixed;
         top: max(env(safe-area-inset-top, 0px), 20px);
@@ -122,10 +134,12 @@
         bottom: calc(22px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
         z-index: 3;
         display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
         align-items: center;
         gap: 6px;
         padding: 6px;
-        border-radius: 999px;
+        border-radius: 28px;
         border: 1px solid rgba(247, 236, 201, 0.2);
         background: rgba(3, 10, 22, 0.55);
         backdrop-filter: blur(12px);
@@ -229,21 +243,35 @@
         font-size: 14px;
         line-height: 1.6;
       }
+      .controls button.playing svg { animation: notePulse 2.4s ease-in-out infinite; }
+      @keyframes notePulse {
+        0%, 100% { opacity: 0.55; transform: scale(0.92); }
+        50% { opacity: 1; transform: scale(1.08); }
+      }
+      /* Below this width the control bar wraps to two rows, so the
+         hint and gesture panel step up to clear it. */
+      @media (max-width: 700px) {
+        .hint { bottom: calc(148px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+        .gesture-panel { bottom: calc(140px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+      }
       @media (max-width: 560px) {
-        .controls { gap: 3px; padding: 5px; }
-        .controls button { padding: 8px 7px; font-size: 12px; gap: 4px; }
+        .controls { gap: 2px; padding: 5px; }
+        .controls button { padding: 7px 6px; font-size: 12px; gap: 4px; min-height: 37px; }
+        .controls .sep { display: none; }
         .dot { width: 9px; height: 9px; }
         .gesture-panel { width: 112px; left: 10px; }
-        .hint { font-size: 12.5px; bottom: calc(92px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+        .hint { font-size: 12.5px; }
       }
       @media (prefers-reduced-motion: reduce) {
-        header, .hint, .controls, .skip { transition: none; }
+        header, .hint, .controls, .skip, .veil { transition: none; }
+        .controls button.playing svg { animation: none; }
       }
     </style>
   </head>
   <body>
-    <canvas id="scene" aria-label="一棵由三维粒子组成的圣诞树：拖动旋转，滚轮或双指捏合控制粒子散开与聚拢，也可开启手势识别，张开手掌散开、握拳聚拢；天空有星星和银河，流星可开关"></canvas>
+    <canvas id="scene" aria-label="一棵由三维粒子组成的圣诞树：拖动旋转，滚轮或双指捏合控制粒子散开与聚拢，也可开启手势识别，张开手掌散开、握拳聚拢；天空有极光和星星，流星可开关，底部可开关背景音乐、重看开场动画"></canvas>
     <div class="vignette"></div>
+    <div class="veil" id="veil" aria-hidden="true"></div>
 
     <header id="header">
       <h1>Merry Christmas</h1>
@@ -260,7 +288,13 @@
       <span class="sep" aria-hidden="true"></span>
       <button type="button" id="snowBtn" aria-pressed="true">飘雪</button>
       <button type="button" id="meteorBtn" aria-pressed="false" title="开启后约每 6 秒划过一颗流星">流星</button>
+      <button type="button" id="musicBtn" aria-pressed="false" title="轻柔的背景音乐，点开播放、再点关闭">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>音乐
+      </button>
       <button type="button" id="spreadBtn">散开</button>
+      <button type="button" id="replayBtn" title="重新观看开场动画">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5A9 9 0 1 1 3 13.5"/><path d="M3.5 3.8v4.7h4.7"/></svg>重看
+      </button>
       <button type="button" id="gestureBtn" aria-pressed="false" title="用摄像头识别手势：张开手掌粒子散开，握拳粒子聚拢">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12.5V6a1.5 1.5 0 0 1 3 0v5m0-6.5v-1a1.5 1.5 0 0 1 3 0V10m0-5.5a1.5 1.5 0 0 1 3 0V11m0-4.5a1.5 1.5 0 0 1 3 0v6c0 4.5-3 8-7.5 8S6 17.5 4.6 13.6L3.2 9.8c-.3-1 .9-1.9 1.8-1.2L8 10.5"/></svg>手势
       </button>
@@ -361,22 +395,18 @@
 
         var camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
 
-        /* Milky-way band: a tilted great circle across the upper sky
-           behind the tree (initial camera theta is 0.55). bandA is the
-           band's centre direction, bandB runs along it, bandN is its
-           plane normal; the dome glow and the band particles share them. */
-        var bandA = new THREE.Vector3(-Math.sin(0.55), 0.38, -Math.cos(0.55)).normalize();
-        var bandB = new THREE.Vector3(Math.cos(0.55) * 0.72, 0.69, -Math.sin(0.55) * 0.72);
-        bandB.addScaledVector(bandA, -bandB.dot(bandA)).normalize();
-        var bandN = new THREE.Vector3().crossVectors(bandA, bandB).normalize();
-
-        /* night-sky dome */
+        /* Night-sky dome with aurora curtains: green at the bright
+           lower border, through teal, to purple at the top, with fine
+           vertical rays and a slow wave along the arc. Painted on the
+           dome itself so the aurora wraps the whole sky and stays
+           behind the tree from every viewing angle. A second, fainter
+           arc rides above the main curtain. */
         var domeUniforms = {
           uTop: { value: new THREE.Color(theme.domeTop) },
           uMid: { value: new THREE.Color(theme.domeMid) },
           uBot: { value: new THREE.Color(theme.domeBot) },
           uFade: { value: 0 },
-          uBandN: { value: bandN }
+          uTime: { value: 0 }
         };
         var dome = new THREE.Mesh(
           new THREE.SphereGeometry(140, 32, 20),
@@ -388,21 +418,51 @@
             vertexShader:
               "varying vec3 vPos;" +
               "void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-            fragmentShader:
-              "uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uBot; uniform float uFade; uniform vec3 uBandN;" +
-              "varying vec3 vPos;" +
-              "void main(){" +
-              "  float h = normalize(vPos).y * 0.5 + 0.5;" +
-              "  vec3 c = mix(uBot, uMid, smoothstep(0.0, 0.52, h));" +
-              "  c = mix(c, uTop, smoothstep(0.52, 1.0, h));" +
-              "  vec3 dir = normalize(vPos);" +
-              "  float bd = dot(dir, uBandN);" +
-              "  float band = exp(-pow(bd / 0.115, 2.0));" +
-              "  float core = exp(-pow(bd / 0.042, 2.0));" +
-              "  float along = smoothstep(-0.28, 0.38, dir.y);" +
-              "  c += (vec3(0.036, 0.052, 0.102) * band + vec3(0.05, 0.045, 0.03) * core) * along;" +
-              "  gl_FragColor = vec4(c * uFade, 1.0);" +
+            fragmentShader: [
+              "uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uBot;",
+              "uniform float uFade; uniform float uTime;",
+              "varying vec3 vPos;",
+              "void main(){",
+              "  vec3 dir = normalize(vPos);",
+              "  float h = dir.y * 0.5 + 0.5;",
+              "  vec3 c = mix(uBot, uMid, smoothstep(0.0, 0.52, h));",
+              "  c = mix(c, uTop, smoothstep(0.52, 1.0, h));",
+              "  float az = atan(dir.z, dir.x);",
+              "  float el = dir.y;",
+              "  float horizon = smoothstep(0.01, 0.15, el);",
+              /* main curtain: its lower border undulates slowly */
+              "  float wave = sin(az * 2.0 + uTime * 0.045) * 0.085",
+              "             + sin(az * 5.0 - uTime * 0.032 + 1.7) * 0.045",
+              "             + sin(az * 9.0 + uTime * 0.021) * 0.02;",
+              "  float edge = 0.17 + wave;",
+              "  float v = (el - edge) / 0.52;",
+              "  float curtain = smoothstep(-0.03, 0.09, v)",
+              "    * exp(-max(v, 0.0) * 2.3) * (1.0 - smoothstep(0.72, 1.12, v));",
+              /* vertical rays, drifting as the curtain flows */
+              "  float rayPhase = az * 46.0 + sin(az * 7.0 + uTime * 0.09) * 3.2",
+              "                 + sin(az * 13.0 - uTime * 0.06) * 1.4;",
+              "  float rays = 0.42 + 0.58 * pow(0.5 + 0.5 * sin(rayPhase), 1.6);",
+              "  float flow = 0.62 + 0.38 * sin(az * 3.0 - uTime * 0.055",
+              "                 + 1.8 * sin(az * 6.0 + uTime * 0.04));",
+              "  vec3 aur = mix(vec3(0.04, 0.82, 0.36), vec3(0.02, 0.6, 0.6),",
+              "                 smoothstep(0.0, 0.42, v));",
+              "  aur = mix(aur, vec3(0.42, 0.2, 0.82), smoothstep(0.3, 0.85, v));",
+              "  c += aur * curtain * rays * flow * horizon * 0.30;",
+              /* bright rim along the lower border */
+              "  c += vec3(0.03, 0.42, 0.2) * exp(-abs(el - edge) * 10.0)",
+              "       * flow * horizon * 0.20;",
+              /* second, fainter arc above */
+              "  float edge2 = edge + 0.31 + sin(az * 3.0 - uTime * 0.038) * 0.05;",
+              "  float v2 = (el - edge2) / 0.42;",
+              "  float curtain2 = smoothstep(-0.03, 0.1, v2)",
+              "    * exp(-max(v2, 0.0) * 2.8) * (1.0 - smoothstep(0.7, 1.1, v2));",
+              "  float rays2 = 0.5 + 0.5 * pow(0.5 + 0.5 * sin(rayPhase * 0.83 + 2.1), 1.8);",
+              "  vec3 aur2 = mix(vec3(0.03, 0.55, 0.5), vec3(0.3, 0.16, 0.7),",
+              "                  smoothstep(0.0, 0.8, v2));",
+              "  c += aur2 * curtain2 * rays2 * flow * horizon * 0.13;",
+              "  gl_FragColor = vec4(c * uFade, 1.0);",
               "}"
+            ].join("\n")
           })
         );
         scene.add(dome);
@@ -494,26 +554,41 @@
            from the lower-left, spirals once around the space (with
            depth) and reaches the treetop (0.295), where it blooms into
            the five-pointed star, which then keeps slowly rotating.
-           Two fresh particles regenerate at the star (0.398) and spiral
-           down around the cone together (0.422..0.838), slow at first
-           and faster and faster, drawing the tree out behind them;
-           they dissolve into the ground glow at the bottom. Each tree
-           particle's delay is the moment the pair passes its height. */
+           While the star is still settling, two fresh particles spiral
+           out of its centre (0.368..0.44) — same turning direction as
+           the star's own spin, no pause, no pop — and flow straight
+           into the descent (0.44..0.838), slow at first and faster and
+           faster, drawing the tree out behind them; they dissolve
+           into the ground glow at the bottom. Each tree particle's
+           delay is the moment the pair passes its height. */
         var COMET_END = 0.295;   /* particle reaches the treetop */
         var STAR_DELAY = 0.307;  /* it blooms into the five-pointed star */
-        var SPAWN_T = 0.398;     /* two fresh particles regenerate at the star */
-        var DESCEND_START = 0.422;
+        var SPAWN_T = 0.368;     /* two particles begin spiralling out of the star */
+        var DESCEND_START = 0.44;
         var DESCEND_END = 0.838; /* pair spiral down, slow at first, fast by the ground */
         var FADE_END = 0.895;    /* pair dissolve into the ground glow */
-        var DESCEND_EASE = 1.8;  /* >1: the descent accelerates, slow to fast */
+        var DESCEND_EASE = 2.1;  /* >1: the descent accelerates, slow to fast */
+        /* A small linear term keeps the descent already moving at the
+           hand-off from the star, so its speed can match the pair's
+           emergence speed instead of starting from a standstill. */
+        var DESCEND_LINEAR = 0.12;
         var ANGLE0 = 1.0;        /* shared with uBirthAngle0 in the tree shader */
         var TURNS = 2.5;         /* shared with uBirthTurns */
-        /* Birth time for a particle a fraction `frac` of the way down the
-           tree: inverse of the accelerating descent, so the top is drawn
-           slowly and the bottom quickly. */
+        function descendEase(h) {
+          return DESCEND_LINEAR * h +
+            (1 - DESCEND_LINEAR) * Math.pow(clamp(h, 0, 1), DESCEND_EASE);
+        }
+        /* Birth time for a particle a fraction `frac` of the way down
+           the tree: inverse of the accelerating descent (bisection,
+           load-time only), so the top is drawn slowly and the bottom
+           quickly. */
         function descendDelay(frac, offset) {
-          return DESCEND_START +
-            Math.pow(clamp(frac, 0, 1), 1 / DESCEND_EASE) * (DESCEND_END - DESCEND_START) +
+          var target = clamp(frac, 0, 1), lo = 0, hi = 1, mid = 0, k;
+          for (k = 0; k < 20; k++) {
+            mid = (lo + hi) / 2;
+            if (descendEase(mid) < target) lo = mid; else hi = mid;
+          }
+          return DESCEND_START + mid * (DESCEND_END - DESCEND_START) +
             (offset || 0);
         }
         var i, t, ang, rr, y;
@@ -629,7 +704,10 @@
           uSpreadScale: { value: new THREE.Vector3(1, 1, 1) },
           uScale: { value: 800 },
           uStarGlow: { value: reduced ? 1 : 0 },
-          uStarSpin: { value: reduced ? 0 : 0.42 },
+          /* Negative: rotY turns the star's points the same way the
+             comet spiralled in and the pair will spiral down, so the
+             whole opening keeps one turning direction. */
+          uStarSpin: { value: reduced ? 0 : -0.42 },
           /* Shared with the two tracing particles below, so each tree
              particle is born right where one of them passes its height. */
           uBirthAngle0: { value: ANGLE0 },
@@ -686,7 +764,7 @@
                turning to face the viewer. */
             "    vec3 c = vec3(0.0, " + STAR_Y.toFixed(2) + ", 0.0);",
             "    float s = e * (1.0 + 0.24 * sin(e * 3.14159) * (1.0 - e));",
-            "    pos = c + rotY(position - c, (1.0 - e) * 1.7 + uTime * uStarSpin) * max(s, 0.001);",
+            "    pos = c + rotY(position - c, (1.0 - e) * 1.15 + uTime * uStarSpin) * max(s, 0.001);",
             "  } else {",
             /* Every other particle is born in the wake of one of the two
                tracing stars as they spiral down past its height, then
@@ -694,9 +772,10 @@
                stars' own angle at this particle's delay. */
             "    float hTime = clamp((aDelay - " + DESCEND_START.toFixed(3) + ") / " +
               (DESCEND_END - DESCEND_START).toFixed(3) + ", 0.0, 1.06);",
-            "    float hBirth = pow(hTime, " + DESCEND_EASE.toFixed(2) + ");",
+            "    float hBirth = " + DESCEND_LINEAR.toFixed(2) + " * hTime + " +
+              (1 - DESCEND_LINEAR).toFixed(2) + " * pow(hTime, " + DESCEND_EASE.toFixed(2) + ");",
             "    float side = step(0.5, fract(aPhase * 7.31));",
-            "    float bAng = uBirthAngle0 + hBirth * uBirthTurns * 6.28318 + side * 3.14159 + (1.0 - e) * 1.05;",
+            "    float bAng = uBirthAngle0 + hBirth * uBirthTurns * 6.28318 + side * 3.14159 + (1.0 - e) * 0.72;",
             "    float homeR = length(position.xz);",
             "    float coneR = 3.3 * pow(clamp(1.0 - position.y / " + TREE_H.toFixed(2) + ", 0.0, 1.15), 0.92);",
             "    float bR = max(homeR, coneR) + 0.42;",
@@ -704,7 +783,7 @@
             "    vec3 birth = vec3(cos(bAng) * bR, position.y + 0.22, sin(bAng) * bR);",
             "    vec3 spunHome = rotY(position, (1.0 - e) * 0.55 * sin(aPhase));",
             "    pos = mix(birth, spunHome, e);",
-            "    pos.y += sin(e * 3.14159) * 0.16;",
+            "    pos.y += sin(e * 3.14159) * 0.11;",
             "  }",
             "  float sp = uSpread * uSpread * (3.0 - 2.0 * uSpread);",
             "  pos += aScatter * uSpreadScale * sp * e;",
@@ -803,23 +882,16 @@
         groundGlow.renderOrder = -1;
         scene.add(groundGlow);
 
-        /* Sky: field stars plus a milky-way band of faint tiny points
-           concentrated along the band plane, warm at its core and
-           blue-lavender at the edges. */
-        var fieldCount = smallScreen ? 900 : 1500;
-        var milkyCount = reduced ? 1400 : (smallScreen ? 2000 : 3400);
-        var starCount = fieldCount + milkyCount;
+        /* Sky: field stars shining through the aurora curtains. */
+        var starCount = smallScreen ? 1250 : 2000;
         var starPos = new Float32Array(starCount * 3);
         var starPhase = new Float32Array(starCount);
         var starSize = new Float32Array(starCount);
         var starAlpha = new Float32Array(starCount);
         var starColor = new Float32Array(starCount * 3);
-        var skyTmp = new THREE.Vector3();
         var skyCol = new THREE.Color();
-        var skyWarm = new THREE.Color("#fff3d6");
         var fieldPalette = ["#ffffff", "#dbeafe", "#bfdbfe", "#fde68a", "#e0e7ff"];
-        var milkyPalette = ["#93c5fd", "#a5b4fc", "#c4b5fd", "#bae6fd"];
-        for (i = 0; i < fieldCount; i++) {
+        for (i = 0; i < starCount; i++) {
           var sa = Math.random() * Math.PI * 2;
           var sy = rand(-0.08, 1);
           var sr = Math.sqrt(Math.max(0, 1 - sy * sy)) * 95;
@@ -831,26 +903,6 @@
           starAlpha[i] = rand(0.3, 0.92);
           skyCol.set(fieldPalette[Math.floor(Math.random() * fieldPalette.length)]);
           starColor[i * 3] = skyCol.r; starColor[i * 3 + 1] = skyCol.g; starColor[i * 3 + 2] = skyCol.b;
-        }
-        for (i = 0; i < milkyCount; i++) {
-          var mi = fieldCount + i;
-          var along = (Math.random() + Math.random() - 1) * 1.28;
-          var off = ((Math.random() + Math.random() + Math.random() - 1.5) / 1.5) * 0.21;
-          skyTmp.copy(bandA).multiplyScalar(Math.cos(along))
-            .addScaledVector(bandB, Math.sin(along))
-            .addScaledVector(bandN, off)
-            .normalize().multiplyScalar(95);
-          starPos[mi * 3] = skyTmp.x;
-          starPos[mi * 3 + 1] = skyTmp.y;
-          starPos[mi * 3 + 2] = skyTmp.z;
-          starPhase[mi] = Math.random() * Math.PI * 2;
-          starSize[mi] = varied(0.04, 0.15, 2) + (Math.random() < 0.02 ? 0.07 : 0);
-          var coreF = Math.max(0, 1 - Math.abs(off) / 0.19);
-          starAlpha[mi] = Math.pow(coreF, 1.4) *
-            Math.max(0, 1 - Math.abs(along) / 1.42) * rand(0.14, 0.46);
-          skyCol.set(milkyPalette[Math.floor(Math.random() * milkyPalette.length)]);
-          skyCol.lerp(skyWarm, coreF * 0.72);
-          starColor[mi * 3] = skyCol.r; starColor[mi * 3 + 1] = skyCol.g; starColor[mi * 3 + 2] = skyCol.b;
         }
         var bgStarUniforms = {
           uTime: { value: 0 },
@@ -983,17 +1035,23 @@
         var introT = reduced ? 1 : 0;
         var introDur = 9.6;
         var introDone = reduced;
+        /* Elapsed-seconds moment the current opening started; 重看
+           moves it, so the whole parametric timeline simply replays. */
+        var introStartAt = 0;
 
         /* ------------- opening: particle -> star -> two particles -------------
            A single glowing particle trailing a wake of sparkles crosses
            the sky and settles on the treetop, where it blooms into the
-           five-pointed star. Then two fresh particles — one gold, one
-           silver-white, each with its own particle wake — regenerate at
-           the star and spiral down around the cone, slowly at first and
-           faster and faster, drawing the whole tree out behind them
-           before dissolving into the ground glow. All paths are
-           parametric in uIntro, so wakes just sample the same path
-           slightly in the past. (Timeline constants COMET_END, STAR_DELAY,
+           five-pointed star. While the star is still settling, two
+           fresh particles — one gold, one silver-white, each with its
+           own particle wake — spiral out of its centre and flow
+           straight into the descent around the cone, slowly at first
+           and faster and faster, drawing the whole tree out behind
+           them before dissolving into the ground glow. The hand-off
+           is velocity-matched (see tracingStarPos) so nothing pauses,
+           pops, or changes speed abruptly. All paths are parametric
+           in uIntro, so wakes just sample the same path slightly in
+           the past. (Timeline constants COMET_END, STAR_DELAY,
            SPAWN_T, DESCEND_*, FADE_END, ANGLE0, TURNS are defined with
            the tree particle data above.) */
         var cometRight = new THREE.Vector3(Math.cos(theta), 0, -Math.sin(theta));
@@ -1040,10 +1098,42 @@
           return out;
         }
 
+        /* Cubic Hermite on [0,1] with f(0)=0, f(1)=1 and end slopes
+           m0, m1. Lets each leg of the pair's path start and finish at
+           exactly the speed the neighbouring leg has, so position and
+           velocity are both continuous across every hand-off. */
+        function hermite01(p, m0, m1) {
+          p = clamp(p, 0, 1);
+          var a = m0 + m1 - 2;
+          var b = 3 - 2 * m0 - m1;
+          return ((a * p + b) * p + m0) * p;
+        }
+        function smoother01(p) {
+          p = clamp(p, 0, 1);
+          return p * p * p * (p * (p * 6 - 15) + 10);
+        }
+
+        /* Hand-off speeds, in real seconds. The pair leaves the star
+           turning at the star's own spin rate (0.42 rad/s) and must
+           arrive at the descent already turning at the descent's
+           opening rate; likewise its downward speed at the end of the
+           emergence equals the descent's opening downward speed. The
+           emergence angle/y Hermite slopes below encode exactly that. */
+        var EMERGE_DUR = (DESCEND_START - SPAWN_T) * introDur;
+        var DESCENT_DUR = (DESCEND_END - DESCEND_START) * introDur;
+        var SWEEP_DUR = (FADE_END - DESCEND_END) * introDur;
+        var EMERGE_ANG = 0.34;
+        var DESCENT_ANG_VEL0 = TURNS * Math.PI * 2 * DESCEND_LINEAR / DESCENT_DUR;
+        var DESCENT_Y_VEL0 = (STAR_Y - 0.2 - (GROUND_Y + 0.4)) *
+          DESCEND_LINEAR / DESCENT_DUR;
+        var DESCENT_END_SLOPE = DESCEND_LINEAR +
+          (1 - DESCEND_LINEAR) * DESCEND_EASE;
+        var DESCENT_ANG_VEL1 = TURNS * Math.PI * 2 * DESCENT_END_SLOPE / DESCENT_DUR;
+
         /* Position of tracing particle `side` (0 or 1) at intro time t.
            Before SPAWN_T it does not exist yet and sits at the star
            centre; its wake samples are faded out for those times, so
-           the pair visibly regenerate at the star. */
+           the pair visibly spirals out of the star. */
         function tracingStarPos(side, t, out) {
           var ang, r, y;
           if (t <= SPAWN_T) {
@@ -1051,26 +1141,38 @@
             return out;
           }
           if (t < DESCEND_START) {
-            /* Regenerate: grow out of the star to the starting orbit. */
+            /* Spiral out of the star centre to the starting orbit,
+               turning the same way as the star and arriving with the
+               descent's opening angular and downward speeds. */
             var p = (t - SPAWN_T) / (DESCEND_START - SPAWN_T);
-            var pe = 1 - Math.pow(1 - p, 2);
-            ang = ANGLE0 - (1 - pe) * 0.85 + side * Math.PI;
-            r = lerp(0.08, radiusAt(1) + 0.5, pe);
-            y = lerp(STAR_Y, STAR_Y - 0.2, pe);
+            ang = ANGLE0 - EMERGE_ANG *
+              (1 - hermite01(p,
+                0.42 * EMERGE_DUR / EMERGE_ANG,
+                DESCENT_ANG_VEL0 * EMERGE_DUR / EMERGE_ANG)) +
+              side * Math.PI;
+            r = lerp(0.05, radiusAt(1) + 0.5, smoother01(p));
+            y = STAR_Y - 0.2 * hermite01(p, 0, DESCENT_Y_VEL0 * EMERGE_DUR / 0.2);
           } else if (t < DESCEND_END) {
             /* Spiral down, accelerating: height and angle both follow
-               the eased progress, so rotation speeds up with descent. */
+               the eased progress, so rotation speeds up with descent.
+               The linear term in descendEase means it is already
+               moving at the hand-off speed when this leg begins. */
             var h = (t - DESCEND_START) / (DESCEND_END - DESCEND_START);
-            var hE = Math.pow(h, DESCEND_EASE);
+            var hE = descendEase(h);
             ang = ANGLE0 + hE * TURNS * Math.PI * 2 + side * Math.PI;
             r = radiusAt(1 - hE) + 0.5;
             y = lerp(STAR_Y - 0.2, GROUND_Y + 0.4, hE);
           } else if (t < FADE_END) {
-            /* Sweep outward along the ground and dissolve. */
+            /* Sweep outward along the ground and dissolve, entering
+               the sweep at the descent's closing angular/radial speed
+               and easing off as the pair fades into the ground glow. */
             var q = (t - DESCEND_END) / (FADE_END - DESCEND_END);
-            ang = ANGLE0 + TURNS * Math.PI * 2 + q * Math.PI * 1.1 + side * Math.PI;
-            r = lerp(radiusAt(0) + 0.5, 5.3, q * q);
-            y = lerp(GROUND_Y + 0.4, GROUND_Y + 0.08, q);
+            ang = ANGLE0 + TURNS * Math.PI * 2 +
+              Math.PI * 1.1 * hermite01(q,
+                DESCENT_ANG_VEL1 * SWEEP_DUR / (Math.PI * 1.1), 0.35) +
+              side * Math.PI;
+            r = lerp(radiusAt(0) + 0.5, 5.3, hermite01(q, 0.74, 0.45));
+            y = lerp(GROUND_Y + 0.4, GROUND_Y + 0.08, hermite01(q, 4.0, 0.2));
           } else {
             out.set(0, GROUND_Y, 0);
             return out;
@@ -1416,10 +1518,12 @@
         }
         function updateComet(t, elapsed) {
           var starFlash = Math.exp(-Math.pow((t - (COMET_END + 0.012)) / 0.018, 2));
-          var spawnFlash = Math.exp(-Math.pow((t - SPAWN_T) / 0.014, 2));
+          /* Only a soft breath of light as the pair leaves the star —
+             a hard flash here is what made the hand-off feel abrupt. */
+          var spawnFlash = Math.exp(-Math.pow((t - SPAWN_T) / 0.032, 2));
           var groundFlash = Math.exp(-Math.pow((t - DESCEND_END) / 0.016, 2));
-          cometBurst = Math.max(starFlash, spawnFlash * 0.65, groundFlash * 0.45);
-          if (reduced || t >= 0.93) {
+          cometBurst = Math.max(starFlash, spawnFlash * 0.3, groundFlash * 0.45);
+          if (t >= 0.93) {
             placeHead(cometHead, headPos, 1, 0, 0);
             placeHead(starHeads[0], headPos, 1, 0, 0);
             placeHead(starHeads[1], headPos, 1, 0, 0);
@@ -1430,10 +1534,13 @@
           }
           var flicker = 0.93 + 0.07 * Math.sin(elapsed * 23) + 0.04 * Math.sin(elapsed * 37 + 1.7);
 
-          /* the single incoming particle, fading as it becomes the star */
+          /* The single incoming particle melts into the star centre
+             while the star blooms around it, instead of vanishing
+             before the bloom has taken over. */
           var p = clamp(t / COMET_END, 0, 1);
           cometPos(p, headPos);
-          var cometOpacity = smoothstep(0, 0.025, t) * (1 - smoothstep(COMET_END, COMET_END + 0.04, t));
+          var cometOpacity = smoothstep(0, 0.025, t) *
+            (1 - smoothstep(COMET_END + 0.01, COMET_END + 0.062, t));
           placeHead(cometHead, headPos,
             0.82 * cometUnit * flicker * (1 + starFlash * 0.45) * cometDepth,
             cometOpacity * (0.55 + 0.45 * cometDepth), elapsed * 0.7);
@@ -1442,12 +1549,16 @@
             if (sp < 0) { cometPos(0, out); return 0; }
             cometPos(sp, out);
             return clamp(cometDepth, 0.45, 1);
-          }, smoothstep(0, 0.025, t) * (1 - smoothstep(COMET_END + 0.005, COMET_END + 0.06, t)), elapsed, 1.9);
+          }, smoothstep(0, 0.025, t) * (1 - smoothstep(COMET_END + 0.02, COMET_END + 0.088, t)), elapsed, 1.9);
 
-          /* the two regenerated particles spiralling down, slow to fast */
-          var starOpacity = smoothstep(SPAWN_T, SPAWN_T + 0.02, t) *
+          /* The two particles spiralling out of the star, then down,
+             slow to fast. They start as tiny points inside the star's
+             glow and grow as they swing out to their orbit, so there
+             is no visible moment of "appearing". */
+          var starOpacity = smoothstep(SPAWN_T - 0.012, SPAWN_T + 0.03, t) *
             (1 - smoothstep(DESCEND_END + 0.01, FADE_END, t));
-          var pop = 0.35 + 0.65 * smoothstep(SPAWN_T, SPAWN_T + 0.05, t);
+          var emerge = smoother01((t - SPAWN_T) / (DESCEND_START - SPAWN_T));
+          var pop = 0.16 + 0.84 * emerge;
           for (var side = 0; side < 2; side++) {
             tracingStarPos(side, t, headPos);
             var pulse = 1 + 0.08 * Math.sin(elapsed * 6.5 + side * Math.PI);
@@ -1463,8 +1574,11 @@
                 var st = t - aT * 0.095;
                 if (st < SPAWN_T) { tracingStarPos(sd, SPAWN_T, out); return 0; }
                 tracingStarPos(sd, st, out);
-                return 1;
-              }, smoothstep(SPAWN_T, SPAWN_T + 0.03, t) *
+                /* The wake is a faint filament near the star and
+                   strengthens as the particle leaves it. */
+                return 0.22 + 0.78 *
+                  smoother01((st - SPAWN_T) / (DESCEND_START - SPAWN_T));
+              }, smoothstep(SPAWN_T - 0.005, SPAWN_T + 0.04, t) *
                 (1 - smoothstep(DESCEND_END + 0.015, FADE_END + 0.02, t)), elapsed, 1.5);
             })(side);
           }
@@ -1473,6 +1587,7 @@
         var uiShown = false;
         var lastInteract = -10;
         var hinted = false;
+        var hintTimer = 0;
 
         requestAnimationFrame(function () { controls.classList.add("show"); });
         function showUI() {
@@ -1480,9 +1595,9 @@
           uiShown = true;
           header.classList.add("show");
           skipBtn.classList.add("gone");
-          setTimeout(function () { skipBtn.remove(); }, 700);
           if (!hinted) hint.classList.add("show");
-          setTimeout(function () {
+          clearTimeout(hintTimer);
+          hintTimer = setTimeout(function () {
             hint.classList.add("gone");
           }, 7000);
         }
@@ -1490,9 +1605,46 @@
 
         function skipIntro() {
           if (introDone) return;
-          introT = Math.max(introT, 0.999);
+          introStartAt = elapsed - 0.999 * introDur;
+          introT = 0.999;
         }
         skipBtn.addEventListener("click", skipIntro);
+
+        /* 重看: dip the scene to night, reset camera/spread/timeline
+           while it is dark, then lift the veil as the comet flies in
+           again. Works mid-opening too, and as many times as tapped. */
+        var veil = document.getElementById("veil");
+        var replayBtn = document.getElementById("replayBtn");
+        var replayBusy = false;
+        function replayIntro() {
+          if (replayBusy) return;
+          replayBusy = true;
+          veil.classList.add("on");
+          setTimeout(function () {
+            introDone = false;
+            introT = 0;
+            introStartAt = elapsed;
+            spread = 0;
+            spreadTarget = 0;
+            syncSpreadBtn();
+            theta = 0.55;
+            elevation = 0.16;
+            thetaVel = 0;
+            radiusTarget = frameRadius();
+            radius = radiusTarget * 1.14;
+            buildCometCurve();
+            treeUniforms.uStarSpin.value = -0.42;
+            uiShown = false;
+            header.classList.remove("show");
+            hint.classList.remove("show");
+            hint.classList.add("gone");
+            skipBtn.classList.remove("gone");
+            lastInteract = performance.now() / 1000;
+            veil.classList.remove("on");
+            replayBusy = false;
+          }, reduced ? 60 : 480);
+        }
+        replayBtn.addEventListener("click", replayIntro);
 
         function noteInteract(now) {
           lastInteract = now;
@@ -1619,6 +1771,189 @@
             });
           }
           noteInteract(performance.now() / 1000);
+        });
+
+        /* ---------------- background music ----------------
+           A gentle, warm ambient piece synthesised live with Web
+           Audio — no audio file, nothing to license: slow pad chords
+           (Cmaj9 – Am9 – Fmaj9 – G9) crossfading under sparse,
+           music-box-like pentatonic notes in a generated reverb.
+           Starts only on tap (browser autoplay rules), fades in and
+           out, and stays quiet under the scene. */
+        var musicBtn = document.getElementById("musicBtn");
+        var musicOn = false;
+        var audioCtx = null;
+        var musicMaster = null;
+        var musicBus = null;
+        var musicTimer = 0;
+        var musicStopTimer = 0;
+        var nextChordAt = 0;
+        var nextNoteAt = 0;
+        var chordIdx = 0;
+        var melodyIdx = 3;
+        var MUSIC_VOLUME = 0.15;
+        var CHORDS = [
+          { bass: 36, pad: [48, 52, 55, 59, 62] },
+          { bass: 33, pad: [45, 52, 55, 59, 60] },
+          { bass: 41, pad: [45, 53, 57, 60, 64] },
+          { bass: 43, pad: [43, 50, 53, 57, 62] }
+        ];
+        var MELODY = [72, 74, 76, 79, 81, 84, 86];
+        function midiHz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+        function buildMusicGraph() {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          audioCtx = new AC();
+          var comp = audioCtx.createDynamicsCompressor();
+          comp.threshold.value = -24;
+          comp.ratio.value = 4;
+          comp.connect(audioCtx.destination);
+          musicMaster = audioCtx.createGain();
+          musicMaster.gain.value = 0;
+          musicMaster.connect(comp);
+          musicBus = audioCtx.createGain();
+          musicBus.gain.value = 1;
+          musicBus.connect(musicMaster);
+          /* Generated stereo impulse reverb: decaying noise, 3s. */
+          var len = Math.floor(audioCtx.sampleRate * 3);
+          var impulse = audioCtx.createBuffer(2, len, audioCtx.sampleRate);
+          for (var ch = 0; ch < 2; ch++) {
+            var data = impulse.getChannelData(ch);
+            for (var s = 0; s < len; s++) {
+              data[s] = (Math.random() * 2 - 1) * Math.pow(1 - s / len, 2.6);
+            }
+          }
+          var verb = audioCtx.createConvolver();
+          verb.buffer = impulse;
+          var wet = audioCtx.createGain();
+          wet.gain.value = 0.55;
+          musicBus.connect(verb);
+          verb.connect(wet);
+          wet.connect(musicMaster);
+          return true;
+        }
+
+        function padVoice(midi, at, peak) {
+          var filter = audioCtx.createBiquadFilter();
+          filter.type = "lowpass";
+          filter.frequency.value = 780;
+          filter.Q.value = 0.4;
+          var gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0, at);
+          gain.gain.linearRampToValueAtTime(peak, at + 3.4);
+          gain.gain.setValueAtTime(peak, at + 5.6);
+          gain.gain.linearRampToValueAtTime(0, at + 9.8);
+          filter.connect(gain);
+          gain.connect(musicBus);
+          [-4, 4].forEach(function (cents) {
+            var osc = audioCtx.createOscillator();
+            osc.type = cents < 0 ? "triangle" : "sine";
+            osc.frequency.value = midiHz(midi);
+            osc.detune.value = cents;
+            osc.connect(filter);
+            osc.start(at);
+            osc.stop(at + 10);
+          });
+        }
+
+        function pluck(midi, at, peak) {
+          var gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0, at);
+          gain.gain.linearRampToValueAtTime(peak, at + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.0001, at + 3.0);
+          gain.connect(musicBus);
+          [[1, 1], [2, 0.32], [3, 0.07]].forEach(function (part) {
+            var osc = audioCtx.createOscillator();
+            osc.type = "sine";
+            osc.frequency.value = midiHz(midi) * part[0];
+            var partGain = audioCtx.createGain();
+            partGain.gain.value = part[1];
+            osc.connect(partGain);
+            partGain.connect(gain);
+            osc.start(at);
+            osc.stop(at + 3.1);
+          });
+        }
+
+        function scheduleMusic() {
+          if (!musicOn || !audioCtx) return;
+          var horizon = audioCtx.currentTime + 1.4;
+          while (nextChordAt < horizon) {
+            var chord = CHORDS[chordIdx % CHORDS.length];
+            chordIdx++;
+            padVoice(chord.bass, nextChordAt, 0.05);
+            chord.pad.forEach(function (m) { padVoice(m, nextChordAt, 0.016); });
+            nextChordAt += 8;
+          }
+          while (nextNoteAt < horizon) {
+            if (Math.random() > 0.22) {
+              melodyIdx = clamp(
+                melodyIdx + Math.floor(rand(-2, 3)), 0, MELODY.length - 1);
+              pluck(MELODY[melodyIdx], nextNoteAt, rand(0.035, 0.065));
+              if (Math.random() < 0.16) {
+                pluck(MELODY[melodyIdx] - 12, nextNoteAt + 0.02, 0.02);
+              }
+            }
+            nextNoteAt += rand(1.9, 3.6);
+          }
+        }
+
+        function setMusicUI() {
+          musicBtn.setAttribute("aria-pressed", musicOn ? "true" : "false");
+          musicBtn.classList.toggle("playing", musicOn);
+        }
+        function startMusic() {
+          if (!audioCtx && !buildMusicGraph()) {
+            musicBtn.title = "这个环境不支持音频播放";
+            return;
+          }
+          clearTimeout(musicStopTimer);
+          musicOn = true;
+          setMusicUI();
+          var begin = function () {
+            if (!musicOn) return;
+            var now = audioCtx.currentTime;
+            musicMaster.gain.cancelScheduledValues(now);
+            musicMaster.gain.setValueAtTime(musicMaster.gain.value, now);
+            musicMaster.gain.linearRampToValueAtTime(MUSIC_VOLUME, now + 2.6);
+            if (nextChordAt < now + 0.1) {
+              nextChordAt = now + 0.1;
+              nextNoteAt = now + rand(1.2, 2.2);
+            }
+            scheduleMusic();
+            clearInterval(musicTimer);
+            musicTimer = setInterval(scheduleMusic, 450);
+          };
+          if (audioCtx.state === "suspended") {
+            audioCtx.resume().then(begin, begin);
+          } else {
+            begin();
+          }
+        }
+        function stopMusic() {
+          musicOn = false;
+          setMusicUI();
+          clearInterval(musicTimer);
+          if (!audioCtx) return;
+          var now = audioCtx.currentTime;
+          musicMaster.gain.cancelScheduledValues(now);
+          musicMaster.gain.setValueAtTime(musicMaster.gain.value, now);
+          musicMaster.gain.linearRampToValueAtTime(0, now + 1.2);
+          musicStopTimer = setTimeout(function () {
+            if (!musicOn && audioCtx.state === "running") audioCtx.suspend();
+            nextChordAt = 0;
+            nextNoteAt = 0;
+          }, 1400);
+        }
+        musicBtn.addEventListener("click", function () {
+          if (musicOn) stopMusic(); else startMusic();
+          noteInteract(performance.now() / 1000);
+        });
+        document.addEventListener("visibilitychange", function () {
+          if (!audioCtx || !musicOn) return;
+          if (document.hidden) audioCtx.suspend();
+          else audioCtx.resume();
         });
 
         /* ---------------- hand gesture control ----------------
@@ -1885,7 +2220,7 @@
           var now = nowMs / 1000;
 
           if (!introDone) {
-            introT = Math.max(introT, elapsed / introDur);
+            introT = clamp((elapsed - introStartAt) / introDur, 0, 1);
             if (introT >= 1) {
               introT = 1;
               introDone = true;
@@ -1946,6 +2281,8 @@
           treeUniforms.uTime.value = elapsed;
           bgStarUniforms.uTime.value = elapsed;
           snowUniforms.uTime.value = elapsed;
+          /* Aurora flows slowly; held still for reduced motion. */
+          domeUniforms.uTime.value = reduced ? 14 : elapsed;
 
           if (composer) composer.render();
           else renderer.render(scene, camera);
